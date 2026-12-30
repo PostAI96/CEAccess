@@ -149,25 +149,48 @@ launcher (`src/app/ceaccess_autorun.cpp`), staged by `scripts/package_release.sh
 
 ## Testing in Microsoft Device Emulator 3.0
 
-On macOS Apple Silicon, CEAccess can be tested against ARM Windows Mobile ROMs
-using **Microsoft Device Emulator 3.0** running under **Wine (x64 WoW64 via
-Rosetta 2)**:
-
 1. Stage release bundles (includes `espeak-ng.dll`, `espeak-ng-data`, and
    `2577/autorun.exe`):
    ```sh
    ./scripts/package_release.sh
    ```
-2. Launch a ROM with the matching bundle mounted as `\Storage Card`:
-   ```sh
-   ./scripts/run_emulator.sh wm65      # winmobil65.bin (128 MB, 240x320x16)
-   ./scripts/run_emulator.sh ppc2003   # pocketpc2003.bin (64 MB, 240x320x16)
-   ./scripts/run_emulator.sh sp2003    # smartphone2003.bin (64 MB, 176x220x16)
+
+### Windows / Windows 11 ARM VM (Recommended on Apple Silicon)
+
+Microsoft Device Emulator 3.0's 32-bit ARM-to-x86 dynamic recompiler relies on
+guarded memory pages and `STATUS_LONGJUMP` SEH unwinding that crashes under
+macOS Apple Silicon **Wine + Rosetta 2** (both Wine 11 WoW64 and Game Porting
+Toolkit `wine32on64`). Run `DeviceEmulator.exe` inside a Windows or Windows 11
+ARM VM (e.g., VMware Fusion) instead:
+
+1. Share the parent `MS` folder (containing `winceroms`, `ceaccess`, and
+   `emulator-win`) with the Windows VM.
+2. Run a turnkey launcher from `emulator-win\` or use `scripts\run_emulator.bat`:
+   ```cmd
+   emulator-win\run_wm65.bat                 :: winmobil65.bin (128 MB, 240x320x16)
+   emulator-win\run_ppc2003.bat              :: pocketpc2003.bin (64 MB, 240x320x16)
+   emulator-win\run_sp2003.bat               :: smartphone2003.bin (64 MB, 176x220x16)
+
+   ceaccess\scripts\run_emulator.bat wm65    :: equivalent profile launcher
    ```
 
-The script automatically sets `WINEPREFIX="$HOME/.wine-ce"`,
-`WINEDLLOVERRIDES="mscoree="`, and `/funckey 193` (Right Alt / Host key). Any
-additional arguments are forwarded to `DeviceEmulator.exe`.
+Each launcher uses `pushd` (so VMware UNC paths like
+`\\vmware-host\Shared Folders\MS` map cleanly to a drive letter), mounts the
+matching `dist\CEAccess-*` bundle as `\Storage Card` (triggering
+`2577\autorun.exe`), and sets `/funckey 193` (Right Alt / Host key). Set
+`EMU_EXE` if `DeviceEmulator.exe` is stored in a custom location.
+
+### Linux x86_64 (Wine `WINEARCH=win32`)
+
+```sh
+./scripts/run_emulator.sh wm65      # winmobil65.bin (128 MB, 240x320x16)
+./scripts/run_emulator.sh ppc2003   # pocketpc2003.bin (64 MB, 240x320x16)
+./scripts/run_emulator.sh sp2003    # smartphone2003.bin (64 MB, 176x220x16)
+```
+
+The shell script uses `WINEPREFIX="$HOME/.wine-ce"`, `WINEARCH=win32`,
+`WINEDLLOVERRIDES="mscoree="`, and `/funckey 193`, and exits with an explanation
+if invoked on macOS Apple Silicon.
 
 > **Note:** `pocketpc2003.bin` and `smartphone2003.bin` target strict ARMv4 CPUs;
 > if the default ARMv4T build hits an illegal instruction on 2003 ROMs, rebuild

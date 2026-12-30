@@ -1,19 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Launches Microsoft Device Emulator 3.0 under Wine with a Windows Mobile / CE
-# ROM from /Users/stephen/MS/winceroms and mounts the matching CEAccess release
-# bundle as the emulated Storage Card (triggering 2577\autorun.exe).
+# Launches Microsoft Device Emulator 3.0 under Wine (Linux x86_64, WINEARCH=win32)
+# with a Windows Mobile / CE ROM from ../winceroms and mounts the matching
+# CEAccess release bundle as the emulated Storage Card (triggering
+# 2577\autorun.exe).
 #
 # Usage:
 #   ./scripts/run_emulator.sh [wm65|ppc2003|sp2003] [extra DeviceEmulator args...]
 #
-# Note: wince40.bin is x86 CEPC and is not supported by the ARM build of
-# DeviceEmulator.exe or current ARM CEAccess binaries.
+# Note: On macOS Apple Silicon, DeviceEmulator.exe's 32-bit ARM JIT / SEH
+# exception handling is incompatible with Wine + Rosetta 2 (both Wine 11 WoW64
+# and GPTK wine32on64). Use scripts/run_emulator.bat or
+# emulator-win/run_wm65.bat inside a Windows / Windows 11 ARM VM instead.
+# wince40.bin is x86 CEPC and is not supported by DeviceEmulator.exe.
+
+if [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ]; then
+    echo "Error: DeviceEmulator.exe does not run reliably under macOS Apple Silicon Wine + Rosetta 2." >&2
+    echo "Use scripts/run_emulator.bat (or ../emulator-win/run_wm65.bat) inside a Windows / Windows 11 ARM VM." >&2
+    exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-ROMS_DIR="${ROMS_DIR:-$REPO_DIR/../winceroms}"
+ROMS_DIR="$(cd "${ROMS_DIR:-$REPO_DIR/../winceroms}" && pwd)"
 DIST_DIR="${DIST_DIR:-$REPO_DIR/dist}"
 
 PROFILE="${1:-wm65}"
@@ -57,28 +67,14 @@ if [ ! -d "$SHARED_DIR" ]; then
     exit 1
 fi
 
-WINE_BIN="${WINE_BIN:-}"
-if [ -z "$WINE_BIN" ]; then
-    if command -v wine >/dev/null 2>&1; then
-        WINE_BIN="$(command -v wine)"
-    elif [ -x "$HOME/opt/wine/Wine Devel.app/Contents/Resources/wine/bin/wine" ]; then
-        WINE_BIN="$HOME/opt/wine/Wine Devel.app/Contents/Resources/wine/bin/wine"
-    elif [ -x "$HOME/opt/wine/bin/wine" ]; then
-        WINE_BIN="$HOME/opt/wine/bin/wine"
-    else
-        WINE_FOUND="$(find "$HOME/opt/wine" -maxdepth 6 -type f -name wine 2>/dev/null | head -n 1 || true)"
-        if [ -n "$WINE_FOUND" ]; then
-            WINE_BIN="$WINE_FOUND"
-        fi
-    fi
-fi
-
+WINE_BIN="${WINE_BIN:-$(command -v wine || true)}"
 if [ -z "$WINE_BIN" ] || [ ! -x "$WINE_BIN" ]; then
-    echo "Error: wine binary not found in PATH or \$HOME/opt/wine." >&2
+    echo "Error: wine binary not found in PATH (expected Linux x86_64 Wine with WINEARCH=win32)." >&2
     exit 1
 fi
 
 export WINEPREFIX="${WINEPREFIX:-$HOME/.wine-ce}"
+export WINEARCH="${WINEARCH:-win32}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree=}"
 
 EMU_EXE="$WINEPREFIX/drive_c/Program Files/Microsoft Device Emulator/1.0/DeviceEmulator.exe"
