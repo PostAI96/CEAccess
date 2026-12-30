@@ -1,0 +1,27 @@
+# Build outputs
+build-host/
+build-wince/
+build-cmake/
+*.o
+*.obj
+*.a
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.map
+*.exe
+*.dll
+*.cab
+tests/test_ceaccess
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+*.user
+*.suo
+*.ncb
+*.sdf
+*.opensdf
+.vs/
+.vscode/

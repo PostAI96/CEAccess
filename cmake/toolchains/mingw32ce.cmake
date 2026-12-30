@@ -1,0 +1,12 @@
+# CMake toolchain file for arm-mingw32ce (cegcc)
+set(CMAKE_SYSTEM_NAME WindowsCE)
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(WINCE TRUE)
+
+set(CMAKE_C_COMPILER   arm-mingw32ce-gcc)
+set(CMAKE_CXX_COMPILER arm-mingw32ce-g++)
+set(CMAKE_RC_COMPILER  arm-mingw32ce-windres)
+
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)

@@ -1,0 +1,154 @@
+#if defined(_WIN32_WCE)
+
+/*
+ * Standalone out-of-process TTS server (ceaccess_tts.exe).
+ * Enforces single-instance execution via named mutex, creates hidden window
+ * CEA_TTS_WNDCLASS_A, and dispatches WM_COPYDATA / CEA_TTS_MSG_* to the
+ * selected CeaTtsBackend (espeak-ng, sapi, or mock).
+ */
+
+#include "cea/cea_tts_proto.h"
+#include "cea/cea_string.h"
+#include <windows.h>
+
+static cea::CeaTtsBackend* g_backend = 0;
+static HWND g_callback_hwnd = 0;
+
+class Win32TtsCallback : public cea::CeaTtsCallback {
+public:
+    virtual void OnIndexMark(cea_u32 mark_id, bool finished) {
+        if (g_callback_hwnd != 0 && IsWindow(g_callback_hwnd)) {
+            PostMessageW(g_callback_hwnd,
+                         CEA_TTS_EVT_INDEX_MARK,
+                         (WPARAM)mark_id,
+                         (LPARAM)(finished ? 0 : 1));
+        }
+    }
+};
+
+static Win32TtsCallback g_cb;
+
+static LRESULT CALLBACK TtsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_COPYDATA) {
+        const COPYDATASTRUCT* cds = (const COPYDATASTRUCT*)lp;
+        if (cds != 0 && cds->dwData == CEA_TTS_COPYDATA_SPEAK &&
+            cds->lpData != 0 && cds->cbData >= sizeof(CeaTtsSpeakPacket)) {
+            const CeaTtsSpeakPacket* pkt = (const CeaTtsSpeakPacket*)cds->lpData;
+            if (pkt->version == CEA_PROTOCOL_VERSION && g_backend != 0) {
+                if ((pkt->flags & CEA_TTS_FLAG_INTERRUPT) != 0) {
+                    g_backend->Stop();
+                }
+                g_backend->SpeakAsync(pkt->text, pkt->flags, pkt->index_mark_id);
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    switch (msg) {
+        case CEA_TTS_MSG_STOP:
+            if (g_backend != 0) g_backend->Stop();
+            return 1;
+        case CEA_TTS_MSG_PAUSE:
+            if (g_backend != 0) g_backend->Pause();
+            return 1;
+        case CEA_TTS_MSG_RESUME:
+            if (g_backend != 0) g_backend->Resume();
+            return 1;
+        case CEA_TTS_MSG_SET_RATE:
+            return (g_backend != 0 && g_backend->SetRate((cea_i32)wp)) ? 1 : 0;
+        case CEA_TTS_MSG_SET_VOLUME:
+            return (g_backend != 0 && g_backend->SetVolume((cea_i32)wp)) ? 1 : 0;
+        case CEA_TTS_MSG_SET_PITCH:
+            return (g_backend != 0 && g_backend->SetPitch((cea_i32)wp)) ? 1 : 0;
+        case CEA_TTS_MSG_SET_VOICE:
+            return (g_backend != 0 && g_backend->SetVoice((cea_i32)wp)) ? 1 : 0;
+        case CEA_TTS_MSG_SET_CALLBACK_HWND:
+            g_callback_hwnd = (HWND)wp;
+            return 1;
+        case CEA_TTS_MSG_GET_STATUS: {
+            DWORD st = 0;
+            if (g_backend != 0) {
+                st |= CEA_TTS_STATUS_READY;
+                if (g_backend->IsSpeaking()) st |= CEA_TTS_STATUS_SPEAKING;
+            }
+            return (LRESULT)st;
+        }
+        case CEA_TTS_MSG_SHUTDOWN:
+            DestroyWindow(hwnd);
+            return 1;
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+        default:
+            return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+}
+
+static cea::CeaTtsBackend* SelectBackend(const wchar_t* cmdline) {
+    if (cmdline != 0) {
+        if (cea_wstr(cmdline, L"mock") != 0) {
+            return cea::CreateMockTtsBackend();
+        }
+        if (cea_wstr(cmdline, L"sapi") != 0) {
+            return cea::CreateSapiTtsBackend();
+        }
+    }
+    return cea::CreateEspeakTtsBackend();
+}
+
+int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow) {
+    CEA_UNUSED(hPrev);
+    CEA_UNUSED(nShow);
+
+    HANDLE hmutex = CreateMutexW(0, TRUE, L"CEAccessTtsServerMutex");
+    if (hmutex == 0) {
+        return 1;
+    }
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(hmutex);
+        return 0;
+    }
+
+    g_backend = SelectBackend(lpCmdLine);
+    if (g_backend == 0 || !g_backend->Initialize(0)) {
+        delete g_backend;
+        g_backend = 0;
+        CloseHandle(hmutex);
+        return 2;
+    }
+    g_backend->SetCallback(&g_cb);
+
+    WNDCLASSW wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = TtsWndProc;
+    wc.hInstance = hInst;
+    wc.lpszClassName = L"CEAccessTtsServerWnd";
+    RegisterClassW(&wc);
+
+    HWND hwnd = CreateWindowW(L"CEAccessTtsServerWnd",
+                              L"CEAccess TTS Server",
+                              0, 0, 0, 0, 0,
+                              0, 0, hInst, 0);
+    if (hwnd == 0) {
+        g_backend->Shutdown();
+        delete g_backend;
+        g_backend = 0;
+        CloseHandle(hmutex);
+        return 3;
+    }
+
+    MSG msg;
+    while (GetMessageW(&msg, 0, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    g_backend->Shutdown();
+    delete g_backend;
+    g_backend = 0;
+    CloseHandle(hmutex);
+    return 0;
+}
+
+#endif /* _WIN32_WCE */

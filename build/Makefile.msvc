@@ -1,0 +1,59 @@
+# MSVC NMAKE build file for Visual Studio 2005 / 2008 + Windows Mobile / WinCE SDKs
+# Usage:
+#   nmake /f build\Makefile.msvc PLATFORM=WM5
+#   nmake /f build\Makefile.msvc PLATFORM=WM2003
+#   nmake /f build\Makefile.msvc PLATFORM=WINCE5
+#   nmake /f build\Makefile.msvc PLATFORM=WINCE6
+
+!IFNDEF PLATFORM
+PLATFORM=WM5
+!ENDIF
+
+!IF "$(PLATFORM)" == "WM2003"
+CEVER=0x0420
+ARCH_FLAGS=/QRarch4
+!ELSEIF "$(PLATFORM)" == "WINCE6"
+CEVER=0x0600
+ARCH_FLAGS=/QRarch4T
+!ELSE
+CEVER=0x0500
+ARCH_FLAGS=/QRarch4T
+!ENDIF
+
+CXX=cl.exe
+LINK=link.exe
+OUT=build-wince\$(PLATFORM)
+
+CXXFLAGS=/nologo /W3 /O2 /EHsc- /GR- /D_WIN32_WCE=$(CEVER) /DUNDER_CE /DUNICODE /D_UNICODE /DARM /D_ARM_ $(ARCH_FLAGS) /Iinclude
+LDFLAGS=/nologo /SUBSYSTEM:WINDOWSCE /NODEFAULTLIB:oldnames.lib coredll.lib corelibc.lib
+
+CORE_SRCS = src\core\cea_string.cpp src\core\cea_ipc.cpp src\core\cea_watchdog.cpp \
+            src\core\cea_speech.cpp src\core\cea_input.cpp src\core\cea_osm.cpp \
+            src\core\cea_text_nav.cpp src\core\cea_ui.cpp
+
+all: $(OUT) $(OUT)\ceaccess.exe $(OUT)\ceaccess_tts.exe $(OUT)\ceaccess_ctl.exe \
+     $(OUT)\ceaccess_hook.dll $(OUT)\ceaccess_touch.dll $(OUT)\ceaccess_keybd.dll
+
+$(OUT):
+	if not exist "$(OUT)" mkdir "$(OUT)"
+
+$(OUT)\ceaccess.exe: $(CORE_SRCS) src\pal\cea_pal_ce.cpp src\hooks\polling_monitor_ce.cpp src\hooks\ui_inspector_ce.cpp src\app\ceaccess_main.cpp
+	$(CXX) $(CXXFLAGS) /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS) commctrl.lib
+
+$(OUT)\ceaccess_tts.exe: src\core\cea_string.cpp src\tts\wave_player_ce.cpp src\tts\backend_mock.cpp src\tts\backend_espeak.cpp src\tts\backend_sapi.cpp src\tts\tts_server.cpp
+	$(CXX) $(CXXFLAGS) /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS)
+
+$(OUT)\ceaccess_ctl.exe: src\core\cea_string.cpp src\core\cea_watchdog.cpp src\pal\cea_pal_ce.cpp src\app\ceaccess_ctl.cpp
+	$(CXX) $(CXXFLAGS) /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS)
+
+$(OUT)\ceaccess_hook.dll: src\core\cea_ipc.cpp src\core\cea_string.cpp src\core\cea_watchdog.cpp src\pal\cea_pal_ce.cpp src\hooks\wince_psl_ce.cpp src\hooks\hook_stream_drv.cpp
+	$(CXX) $(CXXFLAGS) /DCEA_BUILD_DLL /LD /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS) /DLL
+
+$(OUT)\ceaccess_touch.dll: src\core\cea_string.cpp src\core\cea_watchdog.cpp src\pal\cea_pal_ce.cpp src\hooks\touch_proxy_ce.cpp
+	$(CXX) $(CXXFLAGS) /DCEA_BUILD_DLL /LD /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS) /DLL
+
+$(OUT)\ceaccess_keybd.dll: src\core\cea_string.cpp src\core\cea_watchdog.cpp src\pal\cea_pal_ce.cpp src\hooks\keybd_proxy_ce.cpp
+	$(CXX) $(CXXFLAGS) /DCEA_BUILD_DLL /LD /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS) /DLL
+
+clean:
+	if exist "build-wince" rmdir /s /q "build-wince"

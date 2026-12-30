@@ -1,0 +1,19 @@
+# CEAccess English pronunciation dictionary
+# Format: token=replacement (case-insensitive, whole-word match)
+CE=C E
+WM=Windows Mobile
+PPC=Pocket PC
+HPC=Handheld PC
+SMS=S M S
+MMS=M M S
+USB=U S B
+CPU=C P U
+RAM=ram
+ROM=rom
+BT=Bluetooth
+WiFi=wi fi
+URL=U R L
+API=A P I
+TTS=T T S
+OSM=O S M
+SIP=S I P
