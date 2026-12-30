@@ -1,0 +1,78 @@
+; CEAccess CAB Setup INF for Windows Mobile 5.0 / 6.0 / 6.1 / 6.5 (ARMv4I)
+; Build with: cabwiz.exe ceaccess_wm5.inf /cpu ARMV4I
+
+[Version]
+Signature   = "$Windows NT$"
+Provider    = "CEAccess Project"
+CESignature = "$Windows CE$"
+
+[CEStrings]
+AppName    = "CEAccess Screen Reader"
+InstallDir = %CE1%\CEAccess
+
+[Strings]
+ShortName = "CEAccess"
+
+[CEDevice]
+VersionMin = 5.0
+VersionMax = 6.99
+BuildMax   = 0xE0000000
+
+[DefaultInstall]
+CopyFiles   = Files.App, Files.Sys, Files.Config
+AddReg      = RegSettings
+CEShortcuts = Shortcuts
+CESetupDLL  = setup_wm5.dll
+
+[SourceDisksNames]
+1 = ,"App Files",,build-wince\WM5
+2 = ,"Config Files",,config
+3 = ,"Platform Files",,platform\wm5_wm6
+
+[SourceDisksFiles]
+ceaccess.exe       = 1
+ceaccess_tts.exe   = 1
+ceaccess_ctl.exe   = 1
+ceaccess_hook.dll  = 1
+ceaccess_touch.dll = 1
+ceaccess_keybd.dll = 1
+ceaccess.ini       = 2
+keymap_wm5.ini     = 3
+userdic_en.txt     = 2
+setup_wm5.dll      = 1
+
+[DestinationDirs]
+Files.App    = 0,%InstallDir%
+Files.Sys    = 0,%CE2%
+Files.Config = 0,%CE2%\CEAccess
+Shortcuts    = 0,%CE11%
+
+[Files.App]
+ceaccess.exe,,,0x00000000
+ceaccess_tts.exe,,,0x00000000
+ceaccess_ctl.exe,,,0x00000000
+
+[Files.Sys]
+ceaccess_hook.dll,,,0x40000000
+ceaccess_touch.dll,,,0x40000000
+ceaccess_keybd.dll,,,0x40000000
+
+[Files.Config]
+ceaccess.ini,,,0x00000000
+keymap_wm5.ini,keymap_default.ini,,0x00000000
+userdic_en.txt,,,0x00000000
+
+[Shortcuts]
+CEAccess,0,ceaccess.exe,%CE11%
+CEAccess Safe Mode,0,ceaccess_ctl.exe,%CE11%
+
+[RegSettings]
+HKLM,Software\CEAccess,InstallDir,0x00000000,"%InstallDir%"
+HKLM,Software\CEAccess\Watchdog,FailedBoots,0x00010001,0
+HKLM,Software\CEAccess\Watchdog,SafeLock,0x00010001,0
+HKLM,Software\CEAccess\Watchdog,BootConfirmed,0x00010001,0
+; Optional stream driver registration (activated by setup_wm5.dll when user opts in)
+HKLM,Drivers\BuiltIn\CEAccess,Prefix,0x00000000,"CEA"
+HKLM,Drivers\BuiltIn\CEAccess,Dll,0x00000000,"ceaccess_hook.dll"
+HKLM,Drivers\BuiltIn\CEAccess,Index,0x00010001,0
+HKLM,Drivers\BuiltIn\CEAccess,Order,0x00010001,150
