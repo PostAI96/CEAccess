@@ -1,0 +1,23 @@
+REGEDIT4
+
+; CEAccess Registry Entries for Windows CE 6.0 / Windows Embedded Compact 7
+; NOTE: On CE 6.0+, UserKInfo[KINX_APISETS] patching from user mode is disabled
+; by kernel/user separation. BuiltIn stream driver hosting requires kernel-mode
+; DLL signing/loading in nk.exe or running CEAccess in Safe User-Mode.
+
+[HKEY_LOCAL_MACHINE\Software\CEAccess]
+"InstallDir"="\\Program Files\\CEAccess"
+"Mode"="safe_usermode"
+
+[HKEY_LOCAL_MACHINE\Software\CEAccess\Watchdog]
+"FailedBoots"=dword:00000000
+"SafeLock"=dword:00000000
+"BootConfirmed"=dword:00000000
+
+; Optional kernel-mode stream driver (Platform Builder / nk.exe images only)
+; [HKEY_LOCAL_MACHINE\Drivers\BuiltIn\CEAccess]
+; "Prefix"="CEA"
+; "Dll"="k_ceaccess_hook.dll"
+; "Index"=dword:00000000
+; "Order"=dword:00000096
+; "Flags"=dword:00000000

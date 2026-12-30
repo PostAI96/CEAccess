@@ -1,0 +1,10 @@
+; Module definition file for Windows CE 6.0 / WEC 7 kernel-mode driver build
+LIBRARY k_ceaccess_hook
+EXPORTS
+    CEA_Init
+    CEA_Deinit
+    CEA_Open
+    CEA_Close
+    CEA_IOControl
+    CEA_PowerUp
+    CEA_PowerDown

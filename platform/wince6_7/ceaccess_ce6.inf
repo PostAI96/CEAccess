@@ -1,0 +1,58 @@
+; CEAccess CAB Setup INF for Windows CE 6.0 / Windows Embedded Compact 7
+; Deploys in Safe User-Mode (no forbidden SetKMode / UserKInfo patching).
+
+[Version]
+Signature   = "$Windows NT$"
+Provider    = "CEAccess Project"
+CESignature = "$Windows CE$"
+
+[CEStrings]
+AppName    = "CEAccess Screen Reader (CE6/WEC7)"
+InstallDir = %CE1%\CEAccess
+
+[CEDevice]
+VersionMin = 6.0
+VersionMax = 7.99
+BuildMax   = 0xE0000000
+
+[DefaultInstall]
+CopyFiles   = Files.App, Files.Config
+AddReg      = RegSettings
+CEShortcuts = Shortcuts
+
+[SourceDisksNames]
+1 = ,"App Files",,build-wince\WINCE6
+2 = ,"Config Files",,config
+
+[SourceDisksFiles]
+ceaccess.exe       = 1
+ceaccess_tts.exe   = 1
+ceaccess_ctl.exe   = 1
+ceaccess.ini       = 2
+keymap_default.ini = 2
+userdic_en.txt     = 2
+
+[DestinationDirs]
+Files.App    = 0,%InstallDir%
+Files.Config = 0,%CE2%\CEAccess
+Shortcuts    = 0,%CE11%
+
+[Files.App]
+ceaccess.exe,,,0x00000000
+ceaccess_tts.exe,,,0x00000000
+ceaccess_ctl.exe,,,0x00000000
+
+[Files.Config]
+ceaccess.ini,,,0x00000000
+keymap_default.ini,,,0x00000000
+userdic_en.txt,,,0x00000000
+
+[Shortcuts]
+CEAccess,0,ceaccess.exe,%CE11%
+
+[RegSettings]
+HKLM,Software\CEAccess,InstallDir,0x00000000,"%InstallDir%"
+HKLM,Software\CEAccess,Mode,0x00000000,"safe_usermode"
+HKLM,Software\CEAccess\Watchdog,FailedBoots,0x00010001,0
+HKLM,Software\CEAccess\Watchdog,SafeLock,0x00010001,0
+HKLM,Software\CEAccess\Watchdog,BootConfirmed,0x00010001,0
