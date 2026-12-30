@@ -28,7 +28,7 @@ HEADERS = $(wildcard include/cea/*.h)
 # WinCE / cegcc cross-compilation settings
 CROSS ?= arm-mingw32ce-
 CE_CXX = $(CROSS)g++
-CE_CXXFLAGS = -std=c++98 -Wall -Wextra -O2 -Iinclude -D_WIN32_WCE=0x0500 -DUNICODE -D_UNICODE
+CE_CXXFLAGS = -std=gnu++98 -Wall -Wextra -O2 -Iinclude -D_WIN32_WCE=0x0500 -DUNICODE -D_UNICODE
 CE_LIBS = -lcoredll
 CE_OUT = build-wince
 

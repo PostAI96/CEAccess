@@ -1,29 +1,129 @@
 # CEAccess
 
 **CEAccess** is an open-source, clean-room screen reader for **Windows CE** and
-**Windows Mobile** (4.2 through 6.5 and Windows Embedded Compact 7), designed to
-restore independent access to legacy handhelds, Pocket PCs, Smartphones, PDAs,
-and industrial CE devices.
+**Windows Mobile** (CE 4.2–7.0 / WM 2003–6.5), restoring independent access for
+blind and low-vision users to legacy Pocket PCs, Smartphones, Handheld PCs,
+netbooks, PDAs, and industrial CE devices.
 
-This MVP provides:
+Commercial Windows Mobile screen readers are no longer available, and generic
+Windows CE handhelds historically had no screen-reader support at all. CEAccess
+exists to fill that gap with a clean-room, MIT-licensed, portable C++98 codebase
+that anyone can build, audit, extend, and deploy.
 
-- **Input interception & routing**: Safe zero-hook `RegisterHotKey` fallback
-  plus optional touch-panel and keyboard proxy drivers (`ceaccess_touch.dll`,
-  `ceaccess_keybd.dll`) with sticky modifiers, short/long hardware-key timing,
-  and 4-corner touch gestures.
-- **Boot-loop watchdog**: Safe-boot crash-loop recovery (`BootWatchdog`) that
-  automatically disables low-level driver hooks after repeated failed boots.
-- **3-tier UI inspection**:
-  1. Direct Win32/CommCtrl control probing (`UiInspector` + `CeaWin32Probe`).
-  2. Persistent Off-Screen Model (`OsmModel` + `ReviewCursor`) fed by an
-     optional GDI/WMGR stream driver (`CEA0:`).
-  3. On-demand scoped GDI redraw capture for owner-drawn controls.
-- **Out-of-process pluggable TTS**: Standalone `ceaccess_tts.exe` server using
-  a documented `WM_COPYDATA` + `WM_APP` protocol with adapters for **eSpeak NG /
-  Flite**, **SAPI / WinCE TTS**, and a deterministic **Mock** backend.
-- **Portable C++98 codebase**: Zero `aygshell.dll` hard imports; compiles on
-  MSVC (Visual Studio 2005/2008 + WM/WinCE SDKs), `arm-mingw32ce-g++` (`cegcc`),
-  and host `clang++`/`g++` (`-std=c++98 -Wall -Wextra -Werror`).
+---
+
+## Project Goals
+
+1. **Universal Windows CE & Mobile Coverage** — Target Pocket PC / WM 2003
+   (WinCE 4.2, ARMv4), Windows Mobile 5.0–6.5 (WinCE 5.1/5.2, ARMv4I), generic
+   non-WM Windows CE 4.2/5.0 handhelds and netbooks, and Windows CE 6.0 /
+   Windows Embedded Compact 7. Zero hard imports of `aygshell.dll` (`aygshell.dll`
+   is probed dynamically via `LoadLibrary`).
+2. **Safe-Mode First & Boot-Loop Protection** — Provide a zero-hook
+   `PollingMonitor` + `RegisterHotKey` mode that runs safely out of the box on
+   every device. Optional low-level proxy drivers (`ceaccess_hook.dll`,
+   `ceaccess_touch.dll`, `ceaccess_keybd.dll`) are strictly gated by
+   `BootWatchdog`, which latches `SafeLock` after repeated unconfirmed boots.
+3. **Crash-Isolated Output Architecture** — Run Text-to-Speech (and planned
+   Braille output) out-of-process (`ceaccess_tts.exe`) to respect the 32 MB
+   per-process virtual address slot limit on WinCE 4.2/5.x and prevent engine
+   faults from destabilizing `gwes.exe` or input handling.
+4. **Pluggable, Open-Source Speech** — Documented `WM_COPYDATA` / `WM_APP` TTS
+   server protocol with adapters for **eSpeak NG / Flite**, **SAPI / WinCE TTS**,
+   and a deterministic **Mock** backend for testing and bring-up.
+5. **Portable C++98 Toolchain Support** — Strict C++98 with portable 16-bit
+   UTF-16 (`cea_wch`), building cleanly on **Visual Studio 2005/2008 + WM/WinCE
+   SDKs**, **`arm-mingw32ce-g++` (`cegcc` GCC 9.3.0)**, and host
+   `clang++`/`g++` (`-std=c++98 -Wall -Wextra -Werror`).
+6. **Clean-Room & Extensible** — 100% original design, protocols, identifiers,
+   configs, and docs under the MIT license, ready for community keymaps, user
+   dictionaries, and future scripting support.
+
+---
+
+## Milestones & Roadmap
+
+### Milestone 0 — Architecture, Clean-Room Core & Build Infrastructure *(Completed)*
+- [x] Documented clean-room architecture and IPC/TTS protocols ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md))
+- [x] Portable C++98 headers (`include/cea/*.h`) and UTF-16 `WString` utilities
+- [x] Lock-free SPSC shared-memory ring buffer (`CeaRingBuffer`)
+- [x] `BootWatchdog` safe-boot crash-loop recovery
+- [x] `TextNormalizer`, `CeaUserDict`, punctuation expansion, phonetic spelling, and `SpeechQueue`
+- [x] `InputRouter` with INI keymaps, sticky modifiers, `HardwareKeyTracker`, and 4-corner `TouchZoneRecognizer`
+- [x] Persistent `OsmModel` (memory-DC `BitBlt` transfer, rect eviction, line grouping) and `ReviewCursor`
+- [x] `TextNavigator` (char, word, sentence, line, paragraph)
+- [x] 3-tier `UiInspector` (Win32/CommCtrl → Persistent OSM → Scoped GDI redraw capture)
+- [x] Host unit test suite (**293 passed, 0 failed**) under `-std=c++98 -Wall -Wextra -Werror`
+- [x] Four platform installation branches/worktrees (`target/wm5-wm6`, `target/wm2003`, `target/wince-generic`, `target/wince6-7`)
+
+### Milestone 1 — Cross-Compilation & On-Device Bring-Up *(In Progress)*
+- [x] Native `arm-mingw32ce` toolchain setup on macOS Apple Silicon (GCC 9.3.0)
+- [x] Verified cross-compilation of all 6 ARM WinCE binaries (`ceaccess.exe`, `ceaccess_tts.exe`, `ceaccess_ctl.exe`, `ceaccess_hook.dll`, `ceaccess_touch.dll`, `ceaccess_keybd.dll`) — PE32 ARM, Subsystem 9, `COREDLL.dll` only
+- [ ] On-device / emulator smoke test in Safe Mode (`PollingMonitor` + `ceaccess_ctl.exe --speak`)
+
+### Milestone 2 — Live Speech Synthesis & Interactive Core
+- [ ] Wire live PCM synthesis for **eSpeak NG** / **Flite** into `WavePlayer` (`waveOut`)
+- [ ] Complete SAPI / WinCE TTS engine adapter
+- [ ] Integrate `CEAccessOsmRing` draining, `PollingMonitor`, `UiInspector`, and `TouchZoneRecognizer` into the `ceaccess.exe` event loop
+- [ ] Implement focus change announcements, keyboard echo, and live INI config reload
+
+### Milestone 3 — Richer App Access, Scripting & Accessible Input
+- [ ] Full WinCE 4.2/5.x `ExtTextOutW` / `DrawTextW` / `BitBlt` / `CreateCompatibleDC` / caret paint recording in `ceaccess_hook.dll`
+- [ ] Control-specific navigation for ListView, TreeView, ComboBox, Edit, Tab, Menu, and Soft Keys
+- [ ] Accessible virtual keyboard / SIP and hardware-key remapping profiles
+- [ ] Lightweight app-specific scripting layer (e.g., Lua 5.x)
+
+### Milestone 4 — Braille, Packaging & Community Releases
+- [ ] Out-of-process Braille engine using LibLouis translation tables
+- [ ] Serial and Bluetooth Braille display transport plugins (Microsoft BT & Widcomm stacks)
+- [ ] Signed CAB installers for WM 2003 and WM 5.0–6.5, plus portable `\Storage Card` bundles for generic WinCE
+- [ ] Optional WinCE 6.0 / WEC 7 OEM Platform Builder driver package
+
+---
+
+## Building & Testing
+
+### Host Unit Tests (No WinCE Toolchain Required)
+
+```sh
+make syntax-check
+make test
+```
+
+### Cross-Compile for Windows CE / Windows Mobile (`arm-mingw32ce`)
+
+On macOS Apple Silicon (after installing `arm-mingw32ce` to `~/opt/mingw32ce`):
+
+```sh
+export PATH="$HOME/opt/mingw32ce/bin:$PATH"
+make wince CROSS=arm-mingw32ce-
+```
+
+Produces ARM PE Windows CE binaries under `build-wince/`:
+- `ceaccess.exe` — main daemon (Safe Mode + optional `CEA0:` client)
+- `ceaccess_tts.exe` — standalone out-of-process TTS server
+- `ceaccess_ctl.exe` — CLI utility (`--speak`, `--stop`, `--status`, `--watchdog-reset`, `--safe-mode`)
+- `ceaccess_hook.dll` — optional `CEA0:` stream driver & paint recorder
+- `ceaccess_touch.dll` — optional touch-panel proxy driver
+- `ceaccess_keybd.dll` — optional keyboard proxy driver
+
+### Visual Studio 2005 / 2008 + Windows Mobile / WinCE SDKs
+
+```cmd
+nmake /f build\Makefile.msvc PLATFORM=WM5
+nmake /f build\Makefile.msvc PLATFORM=WM2003
+nmake /f build\Makefile.msvc PLATFORM=WINCE5
+nmake /f build\Makefile.msvc PLATFORM=WINCE6
+```
+
+### CMake
+
+```sh
+cmake -B build-cmake -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw32ce.cmake
+cmake --build build-cmake
+```
+
+---
 
 ## Repository Layout
 
@@ -43,37 +143,24 @@ tests/            Host unit test suite covering all core subsystems
 docs/             Architecture and clean-room design notes
 ```
 
-## Platform Installation Worktrees
+## Platform Installation Branches
 
-Platform-specific CAB manifests, registry files, and deployment guides live on
-dedicated branches checked out under `../ceaccess-targets/`:
+Each Windows CE / Windows Mobile target has its own installation files and
+documentation on a dedicated branch:
 
-- `target/wm5-wm6` (`../ceaccess-targets/wm5-wm6`) — Windows Mobile 5.0/6.0/6.1/6.5 (ARMv4I)
-- `target/wm2003` (`../ceaccess-targets/wm2003`) — Pocket PC / Windows Mobile 2003 (WinCE 4.2, ARMv4)
-- `target/wince-generic` (`../ceaccess-targets/wince-generic`) — Generic WinCE 4.2/5.0 handhelds & netbooks
-- `target/wince6-7` (`../ceaccess-targets/wince6-7`) — Windows CE 6.0 / Windows Embedded Compact 7
+| Branch | Target OS | Contents |
+|---|---|---|
+| `target/wm5-wm6` | Windows Mobile 5.0 / 6.0 / 6.1 / 6.5 (ARMv4I) | `platform/wm5_wm6/` CAB INF, setup DLL, keymap, install guide |
+| `target/wm2003` | Pocket PC / Windows Mobile 2003 (WinCE 4.2, ARMv4) | `platform/wm2003/` CAB INF, setup DLL, install guide |
+| `target/wince-generic` | Generic WinCE 4.2 / 5.0 handhelds & netbooks | `platform/wince_generic/` `.reg`, handheld keymap, portable SD layout |
+| `target/wince6-7` | Windows CE 6.0 / Windows Embedded Compact 7 | `platform/wince6_7/` safe user-mode CAB INF, `.reg`, kernel driver `.def` |
 
-## Building & Testing
+## Clean-Room Policy
 
-Host unit tests (no WinCE toolchain required):
-
-```sh
-make test
-```
-
-Cross-compile for Windows CE / Windows Mobile with `cegcc`:
-
-```sh
-make wince CROSS=arm-mingw32ce-
-```
-
-Compile with Visual Studio 2005/2008 + Windows Mobile / WinCE SDK:
-
-```cmd
-nmake /f build\Makefile.msvc PLATFORM=WM5
-```
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full design details.
+CEAccess is developed from public Windows CE / Windows Mobile documentation and
+clean-room functional specifications. No proprietary binaries, source code,
+strings, GUIDs, configuration files, or assets from any commercial screen reader
+are included in this repository.
 
 ## License
 
