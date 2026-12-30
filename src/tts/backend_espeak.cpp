@@ -6,6 +6,7 @@
 
 #if defined(_WIN32_WCE)
 #include "wave_player.h"
+#include "../pal/ce_debug_log.h"
 #include <windows.h>
 #elif defined(CEA_HOST_DLOPEN_ESPEAK)
 #include <dlfcn.h>
@@ -74,6 +75,7 @@ public:
           pitch_(50),
           voice_(0),
           sample_rate_(22050U),
+          voices_loaded_(false),
           cb_(0),
           p_init_(0),
           p_set_cb_(0),
@@ -92,6 +94,7 @@ public:
           worker_(0),
           wake_evt_(0),
           exit_flag_(0),
+          utter_samples_(0),
           pending_mark_(0)
 #elif defined(CEA_HOST_DLOPEN_ESPEAK)
           , dl_(0)
@@ -121,11 +124,28 @@ public:
             return false;
         }
 
-        std::string resolved_data = FindDataPath(data_path);
-        const char* dp = resolved_data.empty() ? 0 : resolved_data.c_str();
+        std::string full_data = FindFullDataPath(data_path);
+        std::string parent_data = StripEspeakDataSuffix(full_data);
+        const char* dp = parent_data.empty() ? 0 : parent_data.c_str();
 
+#if defined(_WIN32_WCE)
+        cea_ce_log("ESPEAK", dp ? (std::string("espeak_Initialize parent=") + dp).c_str()
+                                : "espeak_Initialize parent=<null>");
+#endif
         g_active_instance_ = this;
         int sr = p_init_(CEA_ESPEAK_OUTPUT_RETRIEVAL, 200, dp, 0);
+#if defined(_WIN32_WCE)
+        cea_ce_log_int("ESPEAK", "espeak_Initialize(parent) returned ", (long)sr);
+#endif
+        if (sr <= 0 && !full_data.empty() && full_data != parent_data) {
+#if defined(_WIN32_WCE)
+            cea_ce_log("ESPEAK", (std::string("Retrying espeak_Initialize full=") + full_data).c_str());
+#endif
+            sr = p_init_(CEA_ESPEAK_OUTPUT_RETRIEVAL, 200, full_data.c_str(), 0);
+#if defined(_WIN32_WCE)
+            cea_ce_log_int("ESPEAK", "espeak_Initialize(full) returned ", (long)sr);
+#endif
+        }
         if (sr <= 0) {
             UnloadLibrary();
             return false;
@@ -133,7 +153,11 @@ public:
         sample_rate_ = (cea_u32)sr;
         p_set_cb_(StaticSynthCallback);
 
-        PopulateVoices();
+        voices_loaded_ = false;
+        voice_names_.clear();
+#if !defined(_WIN32_WCE)
+        EnsureVoicesLoaded();
+#endif
         ApplyParameters();
 
 #if defined(_WIN32_WCE)
@@ -143,6 +167,7 @@ public:
             DWORD tid = 0;
             worker_ = CreateThread(0, 0, WorkerThreadProc, this, 0, &tid);
         }
+        cea_ce_log_int("ESPEAK", "Worker thread created=", worker_ != 0 ? 1L : 0L);
 #endif
         initialized_ = true;
         return true;
@@ -177,6 +202,7 @@ public:
         }
         UnloadLibrary();
         voice_names_.clear();
+        voices_loaded_ = false;
         initialized_ = false;
     }
 
@@ -294,10 +320,12 @@ public:
     }
 
     virtual cea_i32 GetVoiceCount() const {
+        EnsureVoicesLoaded();
         return voice_names_.empty() ? 1 : (cea_i32)voice_names_.size();
     }
 
     virtual const char* GetVoiceName(cea_i32 index) const {
+        EnsureVoicesLoaded();
         if (voice_names_.empty()) {
             return (index == 0) ? "en" : 0;
         }
@@ -308,6 +336,7 @@ public:
     }
 
     virtual bool SetVoice(cea_i32 index) {
+        EnsureVoicesLoaded();
         if (voice_names_.empty()) {
             if (index != 0) return false;
             voice_ = 0;
@@ -363,6 +392,7 @@ private:
             return 0;
         }
 #if defined(_WIN32_WCE)
+        utter_samples_ += (size_t)numsamples;
         player_.PlayPcm((const cea_i16*)wav, (size_t)numsamples, sample_rate_);
 #endif
         return 0;
@@ -389,9 +419,13 @@ private:
                 continue;
             }
             self->pcm_mode_ = false;
+            self->utter_samples_ = 0;
             g_active_instance_ = self;
-            self->p_synth_(text.c_str(), text.size() + 1U, 0, 1, 0,
-                           CEA_ESPEAK_CHARS_UTF8 | CEA_ESPEAK_ENDPAUSE, 0, 0);
+            cea_ce_log("ESPEAK", (std::string("Worker synth start: ") + text).c_str());
+            int rc = self->p_synth_(text.c_str(), text.size() + 1U, 0, 1, 0,
+                                    CEA_ESPEAK_CHARS_UTF8 | CEA_ESPEAK_ENDPAUSE, 0, 0);
+            cea_ce_log_int("ESPEAK", "Worker synth rc=", (long)rc);
+            cea_ce_log_int("ESPEAK", "Worker synth total samples=", (long)self->utter_samples_);
             if (self->cancel_flag_ == 0) {
                 self->player_.Drain(3000U);
             }
@@ -409,11 +443,20 @@ private:
         SetVolume(volume_);
         SetPitch(pitch_);
         if (p_set_voice_ != 0) {
-            p_set_voice_("en");
+            int rc = p_set_voice_("en");
+#if defined(_WIN32_WCE)
+            cea_ce_log_int("ESPEAK", "SetVoiceByName(en) rc=", (long)rc);
+#else
+            CEA_UNUSED(rc);
+#endif
         }
     }
 
-    void PopulateVoices() {
+    void EnsureVoicesLoaded() const {
+        if (voices_loaded_) {
+            return;
+        }
+        voices_loaded_ = true;
         voice_names_.clear();
         if (p_list_voices_ == 0) {
             return;
@@ -429,12 +472,44 @@ private:
         }
     }
 
-    std::string FindDataPath(const char* explicit_path) {
+    static char AsciiLowerChar(char c) {
+        if (c >= 'A' && c <= 'Z') {
+            return (char)(c + ('a' - 'A'));
+        }
+        return c;
+    }
+
+    static std::string StripEspeakDataSuffix(const std::string& path) {
+        std::string s = path;
+        while (!s.empty() && (s[s.size() - 1] == '/' || s[s.size() - 1] == '\\')) {
+            s.resize(s.size() - 1);
+        }
+        const char* suffix = "espeak-ng-data";
+        const size_t slen = 14;
+        if (s.size() >= slen) {
+            size_t start = s.size() - slen;
+            bool match = (start == 0 || s[start - 1] == '/' || s[start - 1] == '\\');
+            for (size_t i = 0; match && i < slen; ++i) {
+                if (AsciiLowerChar(s[start + i]) != suffix[i]) {
+                    match = false;
+                }
+            }
+            if (match) {
+                s.resize(start);
+                while (!s.empty() && (s[s.size() - 1] == '/' || s[s.size() - 1] == '\\')) {
+                    s.resize(s.size() - 1);
+                }
+            }
+        }
+        return s;
+    }
+
+    std::string FindFullDataPath(const char* explicit_path) {
         if (explicit_path != 0 && explicit_path[0] != '\0') {
             return std::string(explicit_path);
         }
 #if defined(_WIN32_WCE)
-        const wchar_t* candidates[3];
+        const wchar_t* candidates[4];
         wchar_t exe_dir[MAX_PATH];
         wchar_t local_data[MAX_PATH];
         DWORD len = GetModuleFileNameW(0, exe_dir, MAX_PATH);
@@ -453,13 +528,16 @@ private:
         }
         candidates[1] = L"\\Windows\\CEAccess\\espeak-ng-data";
         candidates[2] = L"\\Storage Card\\CEAccess\\espeak-ng-data";
+        candidates[3] = L"\\Storage Card\\espeak-ng-data";
 
-        for (size_t i = 0; i < 3; ++i) {
+        for (size_t i = 0; i < 4; ++i) {
             DWORD attr = GetFileAttributesW(candidates[i]);
             if (attr != 0xFFFFFFFFUL && (attr & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                cea_ce_log_wstr("ESPEAK", "Found data dir: ", candidates[i]);
                 return wto_utf8(candidates[i]);
             }
         }
+        cea_ce_log("ESPEAK", "Data dir not found; using default \\Windows\\CEAccess\\espeak-ng-data");
         return std::string("\\Windows\\CEAccess\\espeak-ng-data");
 #elif defined(CEA_HOST_DLOPEN_ESPEAK)
         return std::string("/opt/homebrew/share/espeak-ng-data");
@@ -483,6 +561,10 @@ private:
             cea_wcpy(local_dll, MAX_PATH, exe_dir);
             cea_wcat(local_dll, MAX_PATH, L"\\espeak-ng.dll");
             dll_ = LoadLibraryW(local_dll);
+            cea_ce_log_wstr("ESPEAK", "LoadLibrary local: ", local_dll);
+            if (dll_ == 0) {
+                cea_ce_log_int("ESPEAK", "LoadLibrary local FAILED err=", (long)GetLastError());
+            }
         }
         if (dll_ == 0) {
             dll_ = LoadLibraryW(L"\\Windows\\espeak-ng.dll");
@@ -494,6 +576,7 @@ private:
             dll_ = LoadLibraryW(L"espeak-ng.dll");
         }
         if (dll_ == 0) {
+            cea_ce_log_int("ESPEAK", "All LoadLibrary attempts FAILED err=", (long)GetLastError());
             return false;
         }
         p_init_        = CastSym<PfnEspeakInit>(GetProcAddressW(dll_, L"espeak_Initialize"));
@@ -504,6 +587,8 @@ private:
         p_set_voice_   = CastSym<PfnEspeakSetVoice>(GetProcAddressW(dll_, L"espeak_SetVoiceByName"));
         p_list_voices_ = CastSym<PfnEspeakListVoices>(GetProcAddressW(dll_, L"espeak_ListVoices"));
         p_terminate_   = CastSym<PfnEspeakTerminate>(GetProcAddressW(dll_, L"espeak_Terminate"));
+        cea_ce_log_int("ESPEAK", "Symbols resolved ok=",
+                       (p_init_ != 0 && p_set_cb_ != 0 && p_synth_ != 0) ? 1L : 0L);
 #elif defined(CEA_HOST_DLOPEN_ESPEAK)
         const char* names[] = {
             "/opt/homebrew/lib/libespeak-ng.dylib",
@@ -566,7 +651,8 @@ private:
     cea_i32 pitch_;
     cea_i32 voice_;
     cea_u32 sample_rate_;
-    std::vector<std::string> voice_names_;
+    mutable bool voices_loaded_;
+    mutable std::vector<std::string> voice_names_;
     CeaTtsCallback* cb_;
 
     PfnEspeakInit        p_init_;
@@ -589,6 +675,7 @@ private:
     HANDLE worker_;
     HANDLE wake_evt_;
     volatile int exit_flag_;
+    size_t utter_samples_;
     CRITICAL_SECTION job_cs_;
     std::string pending_utf8_;
     cea_u32 pending_mark_;

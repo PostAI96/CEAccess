@@ -3,6 +3,8 @@
 
 #if defined(_WIN32_WCE)
 
+#include "../pal/ce_debug_log.h"
+
 namespace cea {
 
 WavePlayer::WavePlayer()
@@ -40,6 +42,8 @@ bool WavePlayer::Open(cea_u32 sample_rate) {
     wfx.nAvgBytesPerSec = sample_rate * 2U;
 
     MMRESULT mm = waveOutOpen(&hwave_, WAVE_MAPPER, &wfx, 0, 0, CALLBACK_NULL);
+    cea_ce_log_int("WAVEOUT", "waveOutOpen mm=", (long)mm);
+    cea_ce_log_int("WAVEOUT", "waveOutOpen sample_rate=", (long)sample_rate);
     if (mm == MMSYSERR_NOERROR && hwave_ != 0) {
         sample_rate_ = sample_rate;
         LeaveCriticalSection(&cs_);
@@ -104,8 +108,13 @@ bool WavePlayer::PlayPcm(const cea_i16* samples, size_t count, cea_u32 sample_ra
     hdrs_[idx].dwBufferLength = (DWORD)bytes;
 
     MMRESULT mm = waveOutPrepareHeader(hwave_, &hdrs_[idx], sizeof(WAVEHDR));
-    if (mm == MMSYSERR_NOERROR) {
+    if (mm != MMSYSERR_NOERROR) {
+        cea_ce_log_int("WAVEOUT", "waveOutPrepareHeader FAILED mm=", (long)mm);
+    } else {
         mm = waveOutWrite(hwave_, &hdrs_[idx], sizeof(WAVEHDR));
+        if (mm != MMSYSERR_NOERROR) {
+            cea_ce_log_int("WAVEOUT", "waveOutWrite FAILED mm=", (long)mm);
+        }
     }
     LeaveCriticalSection(&cs_);
     return mm == MMSYSERR_NOERROR;

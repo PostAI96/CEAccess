@@ -9,6 +9,7 @@
 
 #include "cea/cea_tts_proto.h"
 #include "cea/cea_string.h"
+#include "../pal/ce_debug_log.h"
 #include <windows.h>
 #include <string>
 
@@ -36,6 +37,8 @@ static LRESULT CALLBACK TtsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             cds->lpData != 0 && cds->cbData >= sizeof(CeaTtsSpeakPacket)) {
             const CeaTtsSpeakPacket* pkt = (const CeaTtsSpeakPacket*)cds->lpData;
             if (pkt->version == CEA_PROTOCOL_VERSION && g_backend != 0) {
+                cea_ce_log_int("TTS", "WM_COPYDATA speak len=", (long)pkt->text_len);
+                cea_ce_log_wstr("TTS", "Speak text: ", (const wchar_t*)pkt->text);
                 if ((pkt->flags & CEA_TTS_FLAG_INTERRUPT) != 0) {
                     g_backend->Stop();
                 }
@@ -123,11 +126,15 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
     CEA_UNUSED(hPrev);
     CEA_UNUSED(nShow);
 
+    cea_ce_log_wstr("TTS", "ceaccess_tts.exe started cmd=", lpCmdLine ? lpCmdLine : L"");
+
     HANDLE hmutex = CreateMutexW(0, TRUE, L"CEAccessTtsServerMutex");
     if (hmutex == 0) {
+        cea_ce_log_int("TTS", "CreateMutexW FAILED err=", (long)GetLastError());
         return 1;
     }
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        cea_ce_log("TTS", "Mutex already exists; exiting");
         CloseHandle(hmutex);
         return 0;
     }
@@ -136,14 +143,19 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
     const char* dp = data_path.empty() ? 0 : data_path.c_str();
 
     g_backend = SelectBackend(lpCmdLine);
+    cea_ce_log("TTS", (std::string("Selected backend: ") +
+                       (g_backend != 0 ? g_backend->GetBackendName() : "<null>")).c_str());
     if (g_backend == 0 || !g_backend->Initialize(dp)) {
+        cea_ce_log("TTS", "Primary backend init failed; trying SAPI");
         /* Fallback to SAPI, then Mock so server stays reachable */
         delete g_backend;
         g_backend = cea::CreateSapiTtsBackend();
         if (g_backend == 0 || !g_backend->Initialize(dp)) {
+            cea_ce_log("TTS", "SAPI init failed; falling back to Mock");
             delete g_backend;
             g_backend = cea::CreateMockTtsBackend();
             if (g_backend == 0 || !g_backend->Initialize(0)) {
+                cea_ce_log("TTS", "Mock init failed; exiting");
                 delete g_backend;
                 g_backend = 0;
                 CloseHandle(hmutex);
@@ -151,6 +163,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
             }
         }
     }
+    cea_ce_log("TTS", (std::string("Active backend ready: ") + g_backend->GetBackendName()).c_str());
     g_backend->SetCallback(&g_cb);
 
     WNDCLASSW wc;
@@ -165,12 +178,14 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
                               0, 0, 0, 0, 0,
                               0, 0, hInst, 0);
     if (hwnd == 0) {
+        cea_ce_log_int("TTS", "CreateWindowW FAILED err=", (long)GetLastError());
         g_backend->Shutdown();
         delete g_backend;
         g_backend = 0;
         CloseHandle(hmutex);
         return 3;
     }
+    cea_ce_log("TTS", "CEAccessTtsServerWnd created");
 
     MSG msg;
     while (GetMessageW(&msg, 0, 0, 0) > 0) {

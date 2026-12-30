@@ -21,6 +21,7 @@
 #include "cea/cea_ui.h"
 #include "cea/cea_watchdog.h"
 #include "../hooks/ce_hooks.h"
+#include "../pal/ce_debug_log.h"
 
 #include <windows.h>
 #include <stdio.h>
@@ -85,6 +86,7 @@ public:
         cds.lpData = pkt;
 
         LRESULT res = SendMessageW(server_wnd_, WM_COPYDATA, 0, (LPARAM)&cds);
+        cea_ce_log_int("MAIN", "SendSpeak res=", (long)res);
         delete[] raw;
         return res != 0;
     }
@@ -205,9 +207,14 @@ static void LaunchTtsServer(const std::string& backend) {
 
     PROCESS_INFORMATION pi;
     memset(&pi, 0, sizeof(pi));
+    cea_ce_log_wstr("MAIN", "Launching TTS: ", wpath);
+    cea_ce_log_wstr("MAIN", "TTS args: ", wargs);
     if (CreateProcessW(wpath, wargs, 0, 0, FALSE, 0, 0, 0, 0, &pi)) {
+        cea_ce_log("MAIN", "LaunchTtsServer CreateProcessW OK");
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+    } else {
+        cea_ce_log_int("MAIN", "LaunchTtsServer CreateProcessW FAILED err=", (long)GetLastError());
     }
 }
 
@@ -563,6 +570,8 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
     CEA_UNUSED(lpCmdLine);
     CEA_UNUSED(nShow);
 
+    cea_ce_log("MAIN", "ceaccess.exe started");
+
     /* Confirm shell boot to watchdog */
     cea::CeaWatchdogStore* store = cea::cea_pal_create_watchdog_store();
     if (store != 0) {
@@ -578,7 +587,19 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
 
     LoadAllConfigs(&app);
     LaunchTtsServer(app.cfg.tts_backend);
-    Sleep(300);
+
+    bool tts_ready = false;
+    DWORD wait_ms = 0;
+    for (int i = 0; i < 150; ++i) {
+        if (FindWindowW(L"CEAccessTtsServerWnd", 0) != 0) {
+            tts_ready = true;
+            break;
+        }
+        Sleep(100);
+        wait_ms += 100;
+    }
+    cea_ce_log_int("MAIN", tts_ready ? "TTS window ready after ms=" : "TTS window WAIT TIMEOUT ms=",
+                   (long)wait_ms);
 
     AttachDriverIpc(&app);
     app.gdi_probe = new cea::WinCeScopedGdiProbe(app.hdrv, &app.osm);
@@ -596,13 +617,19 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
                              0, 0, 0, 0, 0, 0, 0, hInst, 0);
     if (app.hwnd != 0) {
         app.sink.SetCallbackWindow(app.hwnd);
+        app.sink.SendSetRate(app.cfg.tts_rate);
+        app.sink.SendSetVolume(app.cfg.tts_volume);
+        app.sink.SendSetPitch(app.cfg.tts_pitch);
         app.monitor->RegisterGlobalHotkeys(app.hwnd);
         SetTimer(app.hwnd, 1, 40, 0);
     }
 
+    cea_ce_log_int("MAIN", "driver_mode=", app.driver_mode ? 1L : 0L);
     if (app.driver_mode) {
+        cea_ce_log("MAIN", "Speaking: CEAccess ready");
         app.speech->Speak(cea::wfrom_ascii("CEAccess ready"));
     } else {
+        cea_ce_log("MAIN", "Speaking: CEAccess safe mode ready");
         app.speech->Speak(cea::wfrom_ascii("CEAccess safe mode ready"));
     }
 

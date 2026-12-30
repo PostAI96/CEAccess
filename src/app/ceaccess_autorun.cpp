@@ -15,6 +15,7 @@
 
 #include "cea/cea_tts_proto.h"
 #include "cea/cea_types.h"
+#include "../pal/ce_debug_log.h"
 
 #include <windows.h>
 
@@ -143,7 +144,10 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
     CEA_UNUSED(hPrev);
     CEA_UNUSED(nShow);
 
+    cea_ce_log_wstr("AUTORUN", "Started cmd=", lpCmdLine ? lpCmdLine : L"");
+
     if (ContainsAsciiInsensitiveW(lpCmdLine, L"uninstall")) {
+        cea_ce_log("AUTORUN", "Handling uninstall");
         HWND main_wnd = FindWindowW(L"CEAccessMainWnd", 0);
         if (main_wnd != 0) {
             PostMessageW(main_wnd, WM_CLOSE, 0, 0);
@@ -157,6 +161,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
 
     /* Already running: nothing to do. */
     if (FindWindowW(L"CEAccessMainWnd", 0) != 0) {
+        cea_ce_log("AUTORUN", "CEAccessMainWnd already running; exiting");
         return 0;
     }
 
@@ -164,6 +169,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
     root[0] = 0;
     DWORD got = GetModuleFileNameW(0, root, MAX_PATH);
     if (got == 0 || got >= MAX_PATH) {
+        cea_ce_log("AUTORUN", "GetModuleFileNameW failed");
         return 0;
     }
 
@@ -184,8 +190,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
     }
 
     if (!found) {
+        cea_ce_log_wstr("AUTORUN", "ceaccess.exe not found under root=", root);
         return 0;
     }
+
+    cea_ce_log_wstr("AUTORUN", "Launching: ", candidate);
 
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
@@ -194,8 +203,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
     si.cb = sizeof(si);
 
     if (CreateProcessW(candidate, 0, 0, 0, FALSE, 0, 0, 0, &si, &pi)) {
+        cea_ce_log("AUTORUN", "CreateProcessW OK");
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+    } else {
+        cea_ce_log_int("AUTORUN", "CreateProcessW FAILED err=", (long)GetLastError());
     }
     return 0;
 }
