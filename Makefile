@@ -1,6 +1,7 @@
 # CEAccess Makefile
-# Host unit tests:   make test
-# WinCE cross-build: make wince CROSS=arm-mingw32ce-
+# Host unit tests:     make test
+# Host eSpeak NG test: make test-espeak
+# WinCE cross-build:   make wince CROSS=arm-mingw32ce-
 
 HOST_CXX ?= clang++
 HOST_CXXFLAGS = -std=c++98 -Wall -Wextra -Werror -O2 -Iinclude
@@ -13,7 +14,8 @@ CORE_SRCS = \
 	src/core/cea_input.cpp \
 	src/core/cea_osm.cpp \
 	src/core/cea_text_nav.cpp \
-	src/core/cea_ui.cpp
+	src/core/cea_ui.cpp \
+	src/core/cea_config.cpp
 
 HOST_SRCS = \
 	$(CORE_SRCS) \
@@ -32,7 +34,7 @@ CE_CXXFLAGS = -std=gnu++98 -Wall -Wextra -O2 -Iinclude -D_WIN32_WCE=0x0500 -DUNI
 CE_LIBS = -lcoredll
 CE_OUT = build-wince
 
-.PHONY: all test syntax-check wince clean
+.PHONY: all test test-espeak syntax-check wince clean
 
 all: test
 
@@ -41,6 +43,12 @@ test: tests/test_ceaccess
 
 tests/test_ceaccess: $(HOST_SRCS) $(HEADERS)
 	$(HOST_CXX) $(HOST_CXXFLAGS) $(HOST_SRCS) -o $@
+
+test-espeak: tests/test_espeak_host
+	./tests/test_espeak_host
+
+tests/test_espeak_host: $(CORE_SRCS) src/pal/cea_pal_host.cpp src/tts/backend_espeak.cpp tests/test_espeak_host.cpp $(HEADERS)
+	$(HOST_CXX) $(HOST_CXXFLAGS) -DCEA_HOST_DLOPEN_ESPEAK $(CORE_SRCS) src/pal/cea_pal_host.cpp src/tts/backend_espeak.cpp tests/test_espeak_host.cpp -ldl -o $@
 
 syntax-check:
 	@for h in $(HEADERS); do \
@@ -71,13 +79,13 @@ $(CE_OUT)/ceaccess_hook.dll: src/core/cea_ipc.cpp src/core/cea_string.cpp src/co
                              src/pal/cea_pal_ce.cpp src/hooks/wince_psl_ce.cpp src/hooks/hook_stream_drv.cpp
 	$(CE_CXX) $(CE_CXXFLAGS) -DCEA_BUILD_DLL -shared $^ -o $@ $(CE_LIBS)
 
-$(CE_OUT)/ceaccess_touch.dll: src/core/cea_string.cpp src/core/cea_watchdog.cpp \
+$(CE_OUT)/ceaccess_touch.dll: src/core/cea_ipc.cpp src/core/cea_string.cpp src/core/cea_watchdog.cpp \
                               src/pal/cea_pal_ce.cpp src/hooks/touch_proxy_ce.cpp
 	$(CE_CXX) $(CE_CXXFLAGS) -DCEA_BUILD_DLL -shared $^ -o $@ $(CE_LIBS)
 
-$(CE_OUT)/ceaccess_keybd.dll: src/core/cea_string.cpp src/core/cea_watchdog.cpp \
+$(CE_OUT)/ceaccess_keybd.dll: src/core/cea_ipc.cpp src/core/cea_string.cpp src/core/cea_watchdog.cpp \
                               src/pal/cea_pal_ce.cpp src/hooks/keybd_proxy_ce.cpp
 	$(CE_CXX) $(CE_CXXFLAGS) -DCEA_BUILD_DLL -shared $^ -o $@ $(CE_LIBS)
 
 clean:
-	rm -rf tests/test_ceaccess $(CE_OUT) build-host build-cmake
+	rm -rf tests/test_ceaccess tests/test_espeak_host $(CE_OUT) build-host build-cmake dist

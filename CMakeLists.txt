@@ -16,6 +16,7 @@ set(CEA_CORE_SRCS
     src/core/cea_osm.cpp
     src/core/cea_text_nav.cpp
     src/core/cea_ui.cpp
+    src/core/cea_config.cpp
 )
 
 add_library(ceaccess_core STATIC ${CEA_CORE_SRCS})

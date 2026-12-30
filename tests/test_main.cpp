@@ -9,6 +9,7 @@
 #include "cea/cea_ui.h"
 #include "cea/cea_tts_proto.h"
 #include "cea/cea_pal.h"
+#include "cea/cea_config.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -399,6 +400,52 @@ static void test_tts_backend() {
     EXPECT_EQ_I(os.platform, CEA_PLATFORM_HOST_TEST);
 }
 
+/* ---- Test 10: CeaConfig & DC_CREATE/DC_DELETE ---- */
+static void test_config_and_dc_events() {
+    cea::CeaConfig cfg;
+    EXPECT_TRUE(cfg.LoadFromIniText(
+        "[general]\n"
+        "safe_mode=on\n"
+        "key_echo=chars\n"
+        "punctuation=all\n"
+        "long_press_ms=700\n"
+        "double_tap_ms=250\n"
+        "zone_margin_pct=30\n"
+        "[tts]\n"
+        "backend=mock\n"
+        "rate=75\n"
+        "volume=90\n"
+        "pitch=40\n"
+        "[watchdog]\n"
+        "max_failed_boots=4\n"));
+    EXPECT_TRUE(cfg.safe_mode_only);
+    EXPECT_EQ_I(cfg.key_echo, cea::CEA_ECHO_CHARS);
+    EXPECT_EQ_I(cfg.punctuation_level, cea::CEA_PUNCT_ALL);
+    EXPECT_EQ_I(cfg.long_press_ms, 700);
+    EXPECT_EQ_I(cfg.double_tap_ms, 250);
+    EXPECT_EQ_I(cfg.zone_margin_pct, 30);
+    EXPECT_EQ_S(cfg.tts_backend, "mock");
+    EXPECT_EQ_I(cfg.tts_rate, 75);
+    EXPECT_EQ_I(cfg.tts_volume, 90);
+    EXPECT_EQ_I(cfg.tts_pitch, 40);
+    EXPECT_EQ_I(cfg.max_failed_boots, 4);
+
+    /* DC_CREATE / DC_DELETE via OsmModel::ApplyEvent */
+    cea::OsmModel osm;
+    CeaOsmEventHeader ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = (cea_u16)CEA_OSM_EVT_DC_CREATE;
+    ev.flags = 1;
+    ev.hdc = 999;
+    osm.ApplyEvent(ev, 0);
+    EXPECT_EQ_I(osm.GetSurfaceCount(), 2);
+
+    ev.type = (cea_u16)CEA_OSM_EVT_DC_DELETE;
+    ev.flags = 0;
+    osm.ApplyEvent(ev, 0);
+    EXPECT_EQ_I(osm.GetSurfaceCount(), 1);
+}
+
 int main() {
     test_strings();
     test_ring_buffer();
@@ -409,6 +456,7 @@ int main() {
     test_text_nav();
     test_ui_inspector();
     test_tts_backend();
+    test_config_and_dc_events();
 
     printf("CEAccess tests: %d passed, %d failed\n", g_passed, g_failed);
     return (g_failed == 0) ? 0 : 1;

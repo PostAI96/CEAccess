@@ -58,17 +58,19 @@ that anyone can build, audit, extend, and deploy.
 
 ### Milestone 1 — Cross-Compilation & On-Device Bring-Up *(In Progress)*
 - [x] Native `arm-mingw32ce` toolchain setup on macOS Apple Silicon (GCC 9.3.0)
-- [x] Verified cross-compilation of all 6 ARM WinCE binaries (`ceaccess.exe`, `ceaccess_tts.exe`, `ceaccess_ctl.exe`, `ceaccess_hook.dll`, `ceaccess_touch.dll`, `ceaccess_keybd.dll`) — PE32 ARM, Subsystem 9, `COREDLL.dll` only
+- [x] Verified zero-warning cross-compilation of all 7 ARM WinCE binaries (`ceaccess.exe`, `ceaccess_tts.exe`, `ceaccess_ctl.exe`, `espeak-ng.dll`, `ceaccess_hook.dll`, `ceaccess_touch.dll`, `ceaccess_keybd.dll`) — PE32 ARM, Subsystem 9, `COREDLL.dll` only
 - [ ] On-device / emulator smoke test in Safe Mode (`PollingMonitor` + `ceaccess_ctl.exe --speak`)
 
 ### Milestone 2 — Live Speech Synthesis & Interactive Core
-- [ ] Wire live PCM synthesis for **eSpeak NG** / **Flite** into `WavePlayer` (`waveOut`)
+- [x] Cross-compile standalone `espeak-ng.dll` (1.52.0, Klatt, 141 voices) for ARM Windows CE (`scripts/build_espeak_wince.sh`)
+- [x] Wire live PCM synthesis in `EspeakTtsBackend` into double/quad-buffered `WavePlayer` (`waveOut`) + host `make test-espeak` verification (27,935 samples @ 22050 Hz)
+- [x] Integrate `CEAccessOsmRing` draining, `PollingMonitor`, `UiInspector`, `TouchZoneRecognizer`, `CeaConfig`, and `RegisterHotKey` dispatch into `ceaccess.exe`
 - [ ] Complete SAPI / WinCE TTS engine adapter
-- [ ] Integrate `CEAccessOsmRing` draining, `PollingMonitor`, `UiInspector`, and `TouchZoneRecognizer` into the `ceaccess.exe` event loop
-- [ ] Implement focus change announcements, keyboard echo, and live INI config reload
+- [ ] On-device tuning for focus change announcements and keyboard echo
 
 ### Milestone 3 — Richer App Access, Scripting & Accessible Input
-- [ ] Full WinCE 4.2/5.x `ExtTextOutW` / `DrawTextW` / `BitBlt` / `CreateCompatibleDC` / caret paint recording in `ceaccess_hook.dll`
+- [x] WinCE 4.2/5.x `ExtTextOutW`, `DrawTextW`, `BitBlt`, `StretchBlt`, `FillRect`, `CreateCompatibleDC`, `DeleteDC`, `GetDC`, `ReleaseDC`, `BeginPaint`, `EndPaint`, and `SetCaretPos` paint recording + 256-slot HDC table in `ceaccess_hook.dll`
+- [x] `TouchPanel` and `KeybdDriver` proxy ring-event forwarding (`ceaccess_touch.dll`, `ceaccess_keybd.dll`)
 - [ ] Control-specific navigation for ListView, TreeView, ComboBox, Edit, Tab, Menu, and Soft Keys
 - [ ] Accessible virtual keyboard / SIP and hardware-key remapping profiles
 - [ ] Lightweight app-specific scripting layer (e.g., Lua 5.x)

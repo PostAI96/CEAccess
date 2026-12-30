@@ -29,7 +29,7 @@ LDFLAGS=/nologo /SUBSYSTEM:WINDOWSCE /NODEFAULTLIB:oldnames.lib coredll.lib core
 
 CORE_SRCS = src\core\cea_string.cpp src\core\cea_ipc.cpp src\core\cea_watchdog.cpp \
             src\core\cea_speech.cpp src\core\cea_input.cpp src\core\cea_osm.cpp \
-            src\core\cea_text_nav.cpp src\core\cea_ui.cpp
+            src\core\cea_text_nav.cpp src\core\cea_ui.cpp src\core\cea_config.cpp
 
 all: $(OUT) $(OUT)\ceaccess.exe $(OUT)\ceaccess_tts.exe $(OUT)\ceaccess_ctl.exe \
      $(OUT)\ceaccess_hook.dll $(OUT)\ceaccess_touch.dll $(OUT)\ceaccess_keybd.dll

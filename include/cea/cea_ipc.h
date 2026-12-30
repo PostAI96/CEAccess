@@ -45,7 +45,9 @@ typedef enum CeaOsmEventType {
     CEA_OSM_EVT_CARET_MOVE   = 5,
     CEA_OSM_EVT_FOCUS_CHANGE = 6,
     CEA_OSM_EVT_KEY_EVENT    = 7,
-    CEA_OSM_EVT_TOUCH_EVENT  = 8
+    CEA_OSM_EVT_TOUCH_EVENT  = 8,
+    CEA_OSM_EVT_DC_CREATE    = 9,
+    CEA_OSM_EVT_DC_DELETE    = 10
 } CeaOsmEventType;
 
 typedef struct CeaOsmEventHeader {

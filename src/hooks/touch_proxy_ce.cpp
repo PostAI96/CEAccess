@@ -2,15 +2,16 @@
 
 /*
  * Optional Touch Panel proxy driver (ceaccess_touch.dll).
- * Chains to the OEM driver listed in HKLM\HARDWARE\DEVICEMAP\TOUCH\OrigDriverName.
- * Always gated by BootWatchdog: if SafeLock is active, passes raw events straight
- * through to GWES untouched.
+ * Chains to HKLM\HARDWARE\DEVICEMAP\TOUCH\OrigDriverName.
+ * Always gated by BootWatchdog; lazily attaches to CEAccessOsmRing and emits
+ * CEA_OSM_EVT_TOUCH_EVENT when stylus explore mode is active.
  */
 
 #include "cea/cea_ipc.h"
 #include "cea/cea_pal.h"
 #include "cea/cea_watchdog.h"
 #include <windows.h>
+#include <string.h>
 
 typedef BOOL (*PFN_TOUCH_EVENT_CALLBACK)(DWORD, INT, INT);
 typedef BOOL (*PfnTouchPanelEnable)(PFN_TOUCH_EVENT_CALLBACK);
@@ -19,6 +20,13 @@ typedef BOOL (*PfnTouchPanelGetDeviceCaps)(INT, LPVOID);
 typedef BOOL (*PfnTouchPanelSetMode)(INT, LPVOID);
 typedef void (*PfnTouchPanelPowerHandler)(BOOL);
 typedef void (*PfnTouchPanelCalibrateAPoint)(INT, INT, INT*, INT*);
+
+template <typename FnPtr>
+static FnPtr CastProc(FARPROC raw) {
+    FnPtr fn = 0;
+    memcpy(&fn, &raw, sizeof(fn));
+    return fn;
+}
 
 static HMODULE g_oem_dll = 0;
 static PFN_TOUCH_EVENT_CALLBACK g_gwes_cb = 0;
@@ -29,7 +37,48 @@ static PfnTouchPanelSetMode g_oem_set_mode = 0;
 static PfnTouchPanelPowerHandler g_oem_power = 0;
 static PfnTouchPanelCalibrateAPoint g_oem_cal = 0;
 static BOOL g_hooks_allowed = FALSE;
+
+static HANDLE g_ring_map = 0;
+static void* g_ring_mem = 0;
+static CeaRingBuffer g_ring;
+static HANDLE g_state_map = 0;
 static CeaSharedState* g_state = 0;
+static HANDLE g_osm_event = 0;
+
+static void TryAttachIpc(void) {
+    if (g_state == 0 && g_state_map == 0) {
+        g_state_map = CreateFileMappingW(INVALID_HANDLE_VALUE, 0, PAGE_READWRITE,
+                                         0, sizeof(CeaSharedState), L"CEAccessSharedState");
+        if (g_state_map != 0) {
+            if (GetLastError() == ERROR_ALREADY_EXISTS) {
+                g_state = (CeaSharedState*)MapViewOfFile(g_state_map, FILE_MAP_ALL_ACCESS,
+                                                         0, 0, sizeof(CeaSharedState));
+            } else {
+                CloseHandle(g_state_map);
+                g_state_map = 0;
+            }
+        }
+    }
+    if (g_ring.hdr == 0 && g_ring_map == 0) {
+        size_t ring_bytes = sizeof(CeaRingBufferHeader) + CEA_DEFAULT_RING_CAPACITY;
+        g_ring_map = CreateFileMappingW(INVALID_HANDLE_VALUE, 0, PAGE_READWRITE,
+                                        0, (DWORD)ring_bytes, L"CEAccessOsmRing");
+        if (g_ring_map != 0) {
+            if (GetLastError() == ERROR_ALREADY_EXISTS) {
+                g_ring_mem = MapViewOfFile(g_ring_map, FILE_MAP_ALL_ACCESS, 0, 0, ring_bytes);
+                if (g_ring_mem != 0) {
+                    cea_ring_attach(&g_ring, g_ring_mem, ring_bytes);
+                }
+            } else {
+                CloseHandle(g_ring_map);
+                g_ring_map = 0;
+            }
+        }
+    }
+    if (g_osm_event == 0) {
+        g_osm_event = CreateEventW(0, FALSE, FALSE, L"CEAccessOsmEvent");
+    }
+}
 
 static BOOL LoadOemTouchDriver(void) {
     HKEY hkey = 0;
@@ -55,22 +104,35 @@ static BOOL LoadOemTouchDriver(void) {
         return FALSE;
     }
 
-    g_oem_enable   = (PfnTouchPanelEnable)GetProcAddressW(g_oem_dll, L"TouchPanelEnable");
-    g_oem_disable  = (PfnTouchPanelDisable)GetProcAddressW(g_oem_dll, L"TouchPanelDisable");
-    g_oem_caps     = (PfnTouchPanelGetDeviceCaps)GetProcAddressW(g_oem_dll, L"TouchPanelGetDeviceCaps");
-    g_oem_set_mode = (PfnTouchPanelSetMode)GetProcAddressW(g_oem_dll, L"TouchPanelSetMode");
-    g_oem_power    = (PfnTouchPanelPowerHandler)GetProcAddressW(g_oem_dll, L"TouchPanelPowerHandler");
-    g_oem_cal      = (PfnTouchPanelCalibrateAPoint)GetProcAddressW(g_oem_dll, L"TouchPanelCalibrateAPoint");
+    g_oem_enable   = CastProc<PfnTouchPanelEnable>(GetProcAddressW(g_oem_dll, L"TouchPanelEnable"));
+    g_oem_disable  = CastProc<PfnTouchPanelDisable>(GetProcAddressW(g_oem_dll, L"TouchPanelDisable"));
+    g_oem_caps     = CastProc<PfnTouchPanelGetDeviceCaps>(GetProcAddressW(g_oem_dll, L"TouchPanelGetDeviceCaps"));
+    g_oem_set_mode = CastProc<PfnTouchPanelSetMode>(GetProcAddressW(g_oem_dll, L"TouchPanelSetMode"));
+    g_oem_power    = CastProc<PfnTouchPanelPowerHandler>(GetProcAddressW(g_oem_dll, L"TouchPanelPowerHandler"));
+    g_oem_cal      = CastProc<PfnTouchPanelCalibrateAPoint>(GetProcAddressW(g_oem_dll, L"TouchPanelCalibrateAPoint"));
     return (g_oem_enable != 0);
 }
 
 static BOOL ProxyTouchCallback(DWORD flags, INT x, INT y) {
-    if (g_hooks_allowed && g_state != 0 &&
-        g_state->stylus_mode == CEA_STYLUS_MODE_EXPLORE) {
-        /* Future: forward raw explore-mode coordinates into CEAccessOsmRing */
-        CEA_UNUSED(flags);
-        CEA_UNUSED(x);
-        CEA_UNUSED(y);
+    if (g_hooks_allowed) {
+        if (g_state == 0 || g_ring.hdr == 0) {
+            TryAttachIpc();
+        }
+        if (g_state != 0 && g_state->enabled != 0 &&
+            g_state->stylus_mode == CEA_STYLUS_MODE_EXPLORE &&
+            g_ring.hdr != 0) {
+            CeaOsmEventHeader hdr;
+            memset(&hdr, 0, sizeof(hdr));
+            hdr.type = (cea_u16)CEA_OSM_EVT_TOUCH_EVENT;
+            hdr.tick_ms = GetTickCount();
+            hdr.aux_pt.x = x;
+            hdr.aux_pt.y = y;
+            hdr.fg_color = (cea_u32)flags;
+            if (cea_ring_write(&g_ring, &hdr, 0) && g_osm_event != 0) {
+                SetEvent(g_osm_event);
+            }
+            return TRUE; /* consume event in explore mode */
+        }
     }
     if (g_gwes_cb != 0) {
         return g_gwes_cb(flags, x, y);

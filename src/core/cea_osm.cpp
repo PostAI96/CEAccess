@@ -207,6 +207,12 @@ void OsmModel::ApplyEvent(const CeaOsmEventHeader& hdr, const void* payload) {
         case CEA_OSM_EVT_BLIT_TRANSFER:
             OnBitBlt(hdr.hwnd, hdr.hdc, hdr.rect, hdr.aux_hdc, hdr.aux_pt);
             break;
+        case CEA_OSM_EVT_DC_CREATE:
+            RegisterMemoryDC(hdr.hdc, hdr.flags != 0);
+            break;
+        case CEA_OSM_EVT_DC_DELETE:
+            DeleteDC(hdr.hdc);
+            break;
         default:
             break;
     }

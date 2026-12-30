@@ -2,14 +2,15 @@
 
 /*
  * Standalone out-of-process TTS server (ceaccess_tts.exe).
- * Enforces single-instance execution via named mutex, creates hidden window
- * CEA_TTS_WNDCLASS_A, and dispatches WM_COPYDATA / CEA_TTS_MSG_* to the
- * selected CeaTtsBackend (espeak-ng, sapi, or mock).
+ * Supports command-line flags:
+ *   --backend=espeak|sapi|mock
+ *   --data-path=<path-to-espeak-ng-data>
  */
 
 #include "cea/cea_tts_proto.h"
 #include "cea/cea_string.h"
 #include <windows.h>
+#include <string>
 
 static cea::CeaTtsBackend* g_backend = 0;
 static HWND g_callback_hwnd = 0;
@@ -85,6 +86,27 @@ static LRESULT CALLBACK TtsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 }
 
+static std::string ParseArgValue(const wchar_t* cmdline, const wchar_t* key) {
+    const wchar_t* p = cea_wstr(cmdline, key);
+    if (p == 0) {
+        return std::string();
+    }
+    p += cea_wlen(key);
+    wchar_t stop = L' ';
+    if (*p == L'"') {
+        stop = L'"';
+        ++p;
+    }
+    wchar_t buf[MAX_PATH];
+    size_t i = 0;
+    while (p[i] != 0 && p[i] != stop && i + 1 < MAX_PATH) {
+        buf[i] = p[i];
+        ++i;
+    }
+    buf[i] = 0;
+    return cea::wto_utf8(buf);
+}
+
 static cea::CeaTtsBackend* SelectBackend(const wchar_t* cmdline) {
     if (cmdline != 0) {
         if (cea_wstr(cmdline, L"mock") != 0) {
@@ -110,12 +132,24 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nShow
         return 0;
     }
 
+    std::string data_path = ParseArgValue(lpCmdLine, L"--data-path=");
+    const char* dp = data_path.empty() ? 0 : data_path.c_str();
+
     g_backend = SelectBackend(lpCmdLine);
-    if (g_backend == 0 || !g_backend->Initialize(0)) {
+    if (g_backend == 0 || !g_backend->Initialize(dp)) {
+        /* Fallback to SAPI, then Mock so server stays reachable */
         delete g_backend;
-        g_backend = 0;
-        CloseHandle(hmutex);
-        return 2;
+        g_backend = cea::CreateSapiTtsBackend();
+        if (g_backend == 0 || !g_backend->Initialize(dp)) {
+            delete g_backend;
+            g_backend = cea::CreateMockTtsBackend();
+            if (g_backend == 0 || !g_backend->Initialize(0)) {
+                delete g_backend;
+                g_backend = 0;
+                CloseHandle(hmutex);
+                return 2;
+            }
+        }
     }
     g_backend->SetCallback(&g_cb);
 
