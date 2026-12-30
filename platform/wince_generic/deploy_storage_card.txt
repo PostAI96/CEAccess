@@ -1,0 +1,15 @@
+Portable Storage Card Layout for Generic WinCE 4.2 / 5.0 Handhelds
+==================================================================
+
+\Storage Card\CEAccess\
+    ceaccess.exe
+    ceaccess_tts.exe
+    ceaccess_ctl.exe
+    config\
+        ceaccess.ini
+        keymap_default.ini   (copy from platform\wince_generic\keymap_handheld.ini)
+        userdic_en.txt
+
+No CAB installer, no ActiveSync, and no aygshell.dll required.
+Launch \Storage Card\CEAccess\ceaccess.exe directly from Explorer or a shortcut
+in \Windows\StartUp\.
