@@ -149,11 +149,38 @@ launcher (`src/app/ceaccess_autorun.cpp`), staged by `scripts/package_release.sh
 
 ## Testing in Microsoft Device Emulator 3.0
 
-1. Stage release bundles (includes `espeak-ng.dll`, `espeak-ng-data`, and
-   `2577/autorun.exe`):
-   ```sh
-   ./scripts/package_release.sh
-   ```
+### Prerequisites — Downloading ROMs and Device Emulator 3.0
+
+Windows CE / Windows Mobile ROM images and Microsoft's emulator binaries are
+**not** included in this clean-room repository. Download them separately:
+
+1. **ROM images (Internet Archive):**
+   The test ROMs used for CEAccess come from the **Windows CE and Mobile ROMs
+   Collection** on Archive.org:
+   - https://archive.org/details/winceroms
+   - Tested ARM images: `winmobil65.bin`, `pocketpc2003.bin`,
+     `smartphone2003.bin` (`wince40.bin` is x86 CEPC and is not supported by
+     `DeviceEmulator.exe`).
+   - Place the `.bin` files in a sibling `../winceroms/` directory next to your
+     `ceaccess` checkout (or override with the `ROMS_DIR` environment variable
+     when using `scripts/run_emulator.sh`).
+
+2. **Microsoft Device Emulator 3.0 (Wayback Machine archive):**
+   - Standalone installer (`vs_emulator.exe`, SHA-1
+     `a0de78a04e0af037027512f9c89c4a4d18896132`):
+     https://web.archive.org/web/20091010101933id_/http://download.microsoft.com/download/8/7/c/87c1f761-6deb-4cf4-90e5-65363f7bb7da/vs_emulator.exe
+   - Either install it normally on Windows (`scripts\run_emulator.bat` detects
+     it automatically under `Program Files` / `Program Files (x86)`), or extract
+     `sde_vsd.msi` into a sibling `../emulator-win/DeviceEmulator/` folder (or
+     set `EMU_EXE` to override the path).
+
+### Stage Release Bundles
+
+Stage release bundles (includes `espeak-ng.dll`, `espeak-ng-data`, and
+`2577/autorun.exe`):
+```sh
+./scripts/package_release.sh
+```
 
 ### Windows / Windows 11 ARM VM (Recommended on Apple Silicon)
 
@@ -213,6 +240,7 @@ src/app/          ceaccess.exe daemon and ceaccess_ctl.exe CLI utility
 config/           Sample INI keymaps, settings, and user dictionary
 build/            MSVC NMAKE build file (Makefile.msvc)
 cmake/            CMake toolchain file for mingw32ce
+scripts/          eSpeak NG WinCE cross-build, release packager, and emulator launchers
 tests/            Host unit test suite covering all core subsystems
 docs/             Architecture and clean-room design notes
 ```
