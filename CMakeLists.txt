@@ -49,6 +49,11 @@ if(WINCE)
     )
     target_link_libraries(ceaccess_ctl coredll)
 
+    add_executable(autorun WIN32
+        src/app/ceaccess_autorun.cpp
+    )
+    target_link_libraries(autorun coredll)
+
     add_library(ceaccess_hook SHARED
         src/core/cea_ipc.cpp
         src/core/cea_string.cpp

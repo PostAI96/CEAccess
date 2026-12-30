@@ -105,6 +105,7 @@ Produces ARM PE Windows CE binaries under `build-wince/`:
 - `ceaccess.exe` — main daemon (Safe Mode + optional `CEA0:` client)
 - `ceaccess_tts.exe` — standalone out-of-process TTS server
 - `ceaccess_ctl.exe` — CLI utility (`--speak`, `--stop`, `--status`, `--watchdog-reset`, `--safe-mode`)
+- `autorun.exe` — Storage Card AutoRun launcher (deployed as `2577\autorun.exe` and `AutoRun.exe`)
 - `ceaccess_hook.dll` — optional `CEA0:` stream driver & paint recorder
 - `ceaccess_touch.dll` — optional touch-panel proxy driver
 - `ceaccess_keybd.dll` — optional keyboard proxy driver
@@ -124,6 +125,54 @@ nmake /f build\Makefile.msvc PLATFORM=WINCE6
 cmake -B build-cmake -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw32ce.cmake
 cmake --build build-cmake
 ```
+
+---
+
+## Storage Card AutoRun (`2577\autorun.exe`)
+
+CEAccess includes a lightweight, `COREDLL.dll`-only Storage Card AutoRun
+launcher (`src/app/ceaccess_autorun.cpp`), staged by `scripts/package_release.sh`:
+
+- **Windows Mobile (WM 2003 / 5.0 / 6.x):** When a Storage Card or emulator
+  shared folder is mounted, the OS automatically runs
+  `\Storage Card\2577\autorun.exe install`. It checks whether `CEAccessMainWnd`
+  is already running, strips the trailing `2577\` directory, locates
+  `<card>\ceaccess.exe` (or `<card>\CEAccess\ceaccess.exe`), and launches it.
+- **On card removal:** The OS invokes `\Storage Card\2577\autorun.exe uninstall`,
+  which posts `WM_CLOSE` to `CEAccessMainWnd` and `CEA_TTS_MSG_SHUTDOWN` to
+  `CEAccessTtsServerWnd`.
+- **Generic Windows CE:** `CEAccess-wince-generic-portable` also includes
+  `AutoRun.exe` at the bundle root for shells that execute
+  `\Storage Card\AutoRun.exe` with an empty command line.
+
+---
+
+## Testing in Microsoft Device Emulator 3.0
+
+On macOS Apple Silicon, CEAccess can be tested against ARM Windows Mobile ROMs
+using **Microsoft Device Emulator 3.0** running under **Wine (x64 WoW64 via
+Rosetta 2)**:
+
+1. Stage release bundles (includes `espeak-ng.dll`, `espeak-ng-data`, and
+   `2577/autorun.exe`):
+   ```sh
+   ./scripts/package_release.sh
+   ```
+2. Launch a ROM with the matching bundle mounted as `\Storage Card`:
+   ```sh
+   ./scripts/run_emulator.sh wm65      # winmobil65.bin (128 MB, 240x320x16)
+   ./scripts/run_emulator.sh ppc2003   # pocketpc2003.bin (64 MB, 240x320x16)
+   ./scripts/run_emulator.sh sp2003    # smartphone2003.bin (64 MB, 176x220x16)
+   ```
+
+The script automatically sets `WINEPREFIX="$HOME/.wine-ce"`,
+`WINEDLLOVERRIDES="mscoree="`, and `/funckey 193` (Right Alt / Host key). Any
+additional arguments are forwarded to `DeviceEmulator.exe`.
+
+> **Note:** `pocketpc2003.bin` and `smartphone2003.bin` target strict ARMv4 CPUs;
+> if the default ARMv4T build hits an illegal instruction on 2003 ROMs, rebuild
+> with `-march=armv4 -marm`. `wince40.bin` is x86 CEPC and requires an x86 CE
+> build rather than `DeviceEmulator.exe`.
 
 ---
 

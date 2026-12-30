@@ -32,7 +32,7 @@ CORE_SRCS = src\core\cea_string.cpp src\core\cea_ipc.cpp src\core\cea_watchdog.c
             src\core\cea_text_nav.cpp src\core\cea_ui.cpp src\core\cea_config.cpp
 
 all: $(OUT) $(OUT)\ceaccess.exe $(OUT)\ceaccess_tts.exe $(OUT)\ceaccess_ctl.exe \
-     $(OUT)\ceaccess_hook.dll $(OUT)\ceaccess_touch.dll $(OUT)\ceaccess_keybd.dll
+     $(OUT)\autorun.exe $(OUT)\ceaccess_hook.dll $(OUT)\ceaccess_touch.dll $(OUT)\ceaccess_keybd.dll
 
 $(OUT):
 	if not exist "$(OUT)" mkdir "$(OUT)"
@@ -44,6 +44,9 @@ $(OUT)\ceaccess_tts.exe: src\core\cea_string.cpp src\tts\wave_player_ce.cpp src\
 	$(CXX) $(CXXFLAGS) /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS)
 
 $(OUT)\ceaccess_ctl.exe: src\core\cea_string.cpp src\core\cea_watchdog.cpp src\pal\cea_pal_ce.cpp src\app\ceaccess_ctl.cpp
+	$(CXX) $(CXXFLAGS) /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS)
+
+$(OUT)\autorun.exe: src\app\ceaccess_autorun.cpp
 	$(CXX) $(CXXFLAGS) /Fo"$(OUT)\\" /Fe"$@" $** /link $(LDFLAGS)
 
 $(OUT)\ceaccess_hook.dll: src\core\cea_ipc.cpp src\core\cea_string.cpp src\core\cea_watchdog.cpp src\pal\cea_pal_ce.cpp src\hooks\wince_psl_ce.cpp src\hooks\hook_stream_drv.cpp

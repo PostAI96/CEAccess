@@ -11,7 +11,7 @@ CFG_DIR="$REPO_DIR/config"
 ESPEAK_DATA="${ESPEAK_DATA:-/opt/homebrew/share/espeak-ng-data}"
 DIST="$REPO_DIR/dist"
 
-if [ ! -f "$BIN_DIR/ceaccess.exe" ] || [ ! -f "$BIN_DIR/espeak-ng.dll" ]; then
+if [ ! -f "$BIN_DIR/ceaccess.exe" ] || [ ! -f "$BIN_DIR/espeak-ng.dll" ] || [ ! -f "$BIN_DIR/autorun.exe" ]; then
     echo "Error: build-wince binaries missing. Run 'make wince' and 'scripts/build_espeak_wince.sh' first." >&2
     exit 1
 fi
@@ -26,6 +26,8 @@ mkdir -p \
 copy_common_app() {
     local dst="$1"
     cp "$BIN_DIR/ceaccess.exe" "$BIN_DIR/ceaccess_tts.exe" "$BIN_DIR/ceaccess_ctl.exe" "$BIN_DIR/espeak-ng.dll" "$dst/"
+    mkdir -p "$dst/2577"
+    cp "$BIN_DIR/autorun.exe" "$dst/2577/autorun.exe"
     cp "$CFG_DIR/ceaccess.ini" "$CFG_DIR/keymap_default.ini" "$CFG_DIR/userdic_en.txt" "$dst/config/"
     if [ -d "$ESPEAK_DATA" ]; then
         cp -RL "$ESPEAK_DATA" "$dst/espeak-ng-data"
@@ -34,6 +36,7 @@ copy_common_app() {
 
 # 1. Generic Windows CE 4.2/5.0 portable SD card bundle (zero drivers, zero aygshell)
 copy_common_app "$DIST/CEAccess-wince-generic-portable"
+cp "$BIN_DIR/autorun.exe" "$DIST/CEAccess-wince-generic-portable/AutoRun.exe"
 if [ -d "$TARGETS_DIR/wince-generic/platform/wince_generic" ]; then
     cp "$TARGETS_DIR/wince-generic/platform/wince_generic/"* "$DIST/CEAccess-wince-generic-portable/"
     cp "$TARGETS_DIR/wince-generic/platform/wince_generic/keymap_handheld.ini" "$DIST/CEAccess-wince-generic-portable/config/keymap_default.ini"

@@ -57,7 +57,8 @@ syntax-check:
 	done
 
 wince: $(CE_OUT) $(CE_OUT)/ceaccess.exe $(CE_OUT)/ceaccess_tts.exe $(CE_OUT)/ceaccess_ctl.exe \
-       $(CE_OUT)/ceaccess_hook.dll $(CE_OUT)/ceaccess_touch.dll $(CE_OUT)/ceaccess_keybd.dll
+       $(CE_OUT)/autorun.exe $(CE_OUT)/ceaccess_hook.dll $(CE_OUT)/ceaccess_touch.dll \
+       $(CE_OUT)/ceaccess_keybd.dll
 
 $(CE_OUT):
 	mkdir -p $(CE_OUT)
@@ -73,6 +74,9 @@ $(CE_OUT)/ceaccess_tts.exe: src/core/cea_string.cpp src/tts/wave_player_ce.cpp \
 
 $(CE_OUT)/ceaccess_ctl.exe: src/core/cea_string.cpp src/core/cea_watchdog.cpp \
                             src/pal/cea_pal_ce.cpp src/app/ceaccess_ctl.cpp
+	$(CE_CXX) $(CE_CXXFLAGS) $^ -o $@ $(CE_LIBS)
+
+$(CE_OUT)/autorun.exe: src/app/ceaccess_autorun.cpp
 	$(CE_CXX) $(CE_CXXFLAGS) $^ -o $@ $(CE_LIBS)
 
 $(CE_OUT)/ceaccess_hook.dll: src/core/cea_ipc.cpp src/core/cea_string.cpp src/core/cea_watchdog.cpp \
