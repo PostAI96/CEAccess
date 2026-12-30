@@ -1,0 +1,72 @@
+; CEAccess CAB Setup INF for Pocket PC / Windows Mobile 2003 (ARMv4, WinCE 4.2)
+; Build with: cabwiz.exe ceaccess_wm2003.inf /cpu ARMV4
+
+[Version]
+Signature   = "$Windows NT$"
+Provider    = "CEAccess Project"
+CESignature = "$Windows CE$"
+
+[CEStrings]
+AppName    = "CEAccess Screen Reader (WM2003)"
+InstallDir = %CE1%\CEAccess
+
+[CEDevice]
+VersionMin = 4.0
+VersionMax = 4.99
+BuildMax   = 0xE0000000
+
+[DefaultInstall]
+CopyFiles   = Files.App, Files.Sys, Files.Config
+AddReg      = RegSettings
+CEShortcuts = Shortcuts
+CESetupDLL  = setup_wm2003.dll
+
+[SourceDisksNames]
+1 = ,"App Files",,build-wince\WM2003
+2 = ,"Config Files",,config
+
+[SourceDisksFiles]
+ceaccess.exe       = 1
+ceaccess_tts.exe   = 1
+ceaccess_ctl.exe   = 1
+ceaccess_hook.dll  = 1
+ceaccess_touch.dll = 1
+ceaccess_keybd.dll = 1
+ceaccess.ini       = 2
+keymap_default.ini = 2
+userdic_en.txt     = 2
+setup_wm2003.dll   = 1
+
+[DestinationDirs]
+Files.App    = 0,%InstallDir%
+Files.Sys    = 0,%CE2%
+Files.Config = 0,%CE2%\CEAccess
+Shortcuts    = 0,%CE11%
+
+[Files.App]
+ceaccess.exe,,,0x00000000
+ceaccess_tts.exe,,,0x00000000
+ceaccess_ctl.exe,,,0x00000000
+
+[Files.Sys]
+ceaccess_hook.dll,,,0x40000000
+ceaccess_touch.dll,,,0x40000000
+ceaccess_keybd.dll,,,0x40000000
+
+[Files.Config]
+ceaccess.ini,,,0x00000000
+keymap_default.ini,,,0x00000000
+userdic_en.txt,,,0x00000000
+
+[Shortcuts]
+CEAccess,0,ceaccess.exe,%CE11%
+
+[RegSettings]
+HKLM,Software\CEAccess,InstallDir,0x00000000,"%InstallDir%"
+HKLM,Software\CEAccess\Watchdog,FailedBoots,0x00010001,0
+HKLM,Software\CEAccess\Watchdog,SafeLock,0x00010001,0
+HKLM,Software\CEAccess\Watchdog,BootConfirmed,0x00010001,0
+HKLM,Drivers\BuiltIn\CEAccess,Prefix,0x00000000,"CEA"
+HKLM,Drivers\BuiltIn\CEAccess,Dll,0x00000000,"ceaccess_hook.dll"
+HKLM,Drivers\BuiltIn\CEAccess,Index,0x00010001,0
+HKLM,Drivers\BuiltIn\CEAccess,Order,0x00010001,150
